@@ -1,5 +1,5 @@
 // Guarda as telas para abrir sem internet e recebe as notificações.
-const CACHE = "jornada-1797978000";
+const CACHE = "jornada-1797980000";
 const SHELL = ["./", "index.html", "adapter.js", "supabase.js", "config.js", "manifest.webmanifest", "icon-192.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) =>
@@ -11,7 +11,7 @@ self.addEventListener("fetch", (e) => {
   if (u.origin !== self.location.origin && !font) return; // dados e capas sempre vêm da rede
   e.respondWith((async () => {
     const c = await caches.open(CACHE), old = await c.match(e.request, { ignoreSearch: !font });
-    if (font && old) return old;
+    if (old) return old; // abre na hora; a versão nova entra quando o nome do CACHE muda
     try {
       // Confere sempre com o servidor: o GitHub deixaria reusar a versão antiga por 10 minutos.
       const r = await (font ? fetch(e.request) : fetch(u.href, { cache: "no-cache" }));

@@ -7,7 +7,7 @@
     const had = !!navigator.serviceWorker.controller; let novo = false;
     const troca = () => { if (novo && !document.querySelector("dialog[open]") && !document.activeElement?.matches?.("input,textarea,[contenteditable=true]")) { novo = false; location.reload(); } };
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => {
-      const ver = () => { if (!document.hidden) { r.update().catch(() => {}); troca(); } };
+      const ver = () => { if (!document.hidden) { r?.update().catch(() => {}); troca(); } };
       document.addEventListener("visibilitychange", ver); setInterval(ver, 60000);
     }).catch(console.error);
     // Versão nova instalada: recarrega sozinho, sem interromper quem está digitando.
@@ -54,6 +54,7 @@
     uid = s?.user.id || uid;
     if (!s && navigator.onLine) uid = await screen();
     else if (!uid) uid = await screen();
+    navigator.storage?.persist?.().catch(() => {}); // pede para o aparelho não apagar o que está guardado
     put("jornada.uid", uid);
     return uid;
   })();
@@ -64,7 +65,7 @@
   const cov = (id) => new URL("capa/" + id, location.href.split(/[?#]/)[0]).href, okId = (i) => i && /^[\w-]+$/.test(i);
   const box_ = async () => { try { return await caches.open(COF); } catch { return null; } };
   window.blobUrl = (id) => urls.get(id) || "";
-  const shown = (id, blob) => { urls.set(id, URL.createObjectURL(blob)); document.querySelectorAll("img[data-cv]").forEach((i) => { if (i.dataset.cv === id) i.src = urls.get(id); }); };
+  const shown = (id, blob) => { urls.set(id, URL.createObjectURL(blob)); document.querySelectorAll("img[data-cv]").forEach((i) => { if (i.dataset.cv === id) i.src = urls.get(id); }); dispatchEvent(new Event('capa')); };
   const need = (ids) => [...new Set(ids)].filter((i) => okId(i) && !urls.has(i));
   async function local(ids) { const L = need(ids); if (!L.length) return; const c = await box_(); if (c) await Promise.all(L.map(async (i) => { const r = await c.match(cov(i)); if (r) shown(i, await r.blob()); })); }
   async function remote(ids) {
