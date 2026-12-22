@@ -1,5 +1,5 @@
 // Guarda as telas para abrir sem internet e recebe as notificações.
-const CACHE = "jornada-1797996000";
+const CACHE = "jornada-1797997000";
 const SHELL = ["./", "index.html", "adapter.js", "supabase.js", "config.js", "manifest.webmanifest", "icon-192.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) =>
@@ -8,6 +8,7 @@ self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET") return;
   const font = /^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname);
+  if (u.pathname.endsWith("/autorizar.html")) return; // permissão: sempre a versão do servidor, nunca guardada
   if (u.origin !== self.location.origin && !font) return; // dados e capas sempre vêm da rede
   e.respondWith((async () => {
     const c = await caches.open(CACHE), old = await c.match(e.request, { ignoreSearch: !font });

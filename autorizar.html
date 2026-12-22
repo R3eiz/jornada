@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Conectar ao Jornada</title><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#131629"><link rel="icon" href="icon-192.png">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src https://ejkykzwxookengxvbjgi.supabase.co; form-action 'self'; base-uri 'none'">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 20% 0,#2b3a7a,#131629 60%);color:#f1eee8;font:400 16px/1.5 "Instrument Sans",system-ui,sans-serif}main{width:min(420px,100%);background:#1d2242;border-radius:26px;padding:28px;box-shadow:0 40px 70px -30px #000,inset 0 1px 0 #ffffff2b}img{width:68px;border-radius:17px;display:block}h1{font-size:26px;line-height:1.15;letter-spacing:-.02em;margin:18px 0 8px}p{margin:0 0 12px;color:#c3c8dc}ul{margin:14px 0;padding:0;list-style:none}li{padding:10px 0;border-top:1px solid #ffffff1a}b{color:#fff}form,.a{display:grid;gap:12px;margin-top:18px}input,button{font:inherit;width:100%;min-height:50px;border:0;border-radius:13px;padding:10px 16px}input{background:#ffffff17;color:#fff}button{font-weight:650;cursor:pointer;background:#343b68;color:#fff}.go{background:linear-gradient(#8bb8ff,#5c9dff);color:#0f1120}button:disabled{opacity:.5}.e{color:#ff9c97}:focus-visible{outline:2px solid #8bb8ff;outline-offset:3px}</style></head>
+<body><main><img src="icon-192.png" alt="Jornada"><div id="t" role="status"><h1>Conectando…</h1></div></main>
+<script src="config.js"></script><script src="supabase.js"></script>
+<script>
+(async () => {
+  if (top !== self) return; // nunca dentro de outra página
+  const C = window.JORNADA, t = document.getElementById("t"), id = new URLSearchParams(location.search).get("authorization_id");
+  const el = (n, x, c) => { const e = document.createElement(n); if (x) e.textContent = x; if (c) e.className = c; return e; }, tela = (...L) => t.replaceChildren(...L);
+  const fim = (h, p) => tela(el("h1", h), el("p", p));
+  if (!id || !/^[\w-]{8,200}$/.test(id)) return fim("Nada para conectar", "Abra a conexão pelo Claude, em Conectores.");
+  const sb = supabase.createClient(C.url, C.key, { auth: { storageKey: "jornada.auth", persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+  const { data: s } = await sb.auth.getUser(); if (!s?.user) return entrar(); pede();
+  function entrar() {
+    const f = el("form"), m = el("input"), k = el("input"), b = el("button", "Entrar", "go"), e = el("p", "", "e");
+    Object.assign(m, { type: "email", placeholder: "E-mail", autocomplete: "username", required: true }); Object.assign(k, { type: "password", placeholder: "Senha", autocomplete: "current-password", required: true }); m.setAttribute("aria-label", "E-mail"); k.setAttribute("aria-label", "Senha");
+    f.append(m, k, b, e); tela(el("h1", "Entre no Jornada"), el("p", "Use a mesma conta do aplicativo para continuar."), f);
+    f.onsubmit = async (x) => { x.preventDefault(); b.disabled = true; e.textContent = ""; const { error } = await sb.auth.signInWithPassword({ email: m.value.trim(), password: k.value }); b.disabled = false; if (error) { e.textContent = error.status === 400 ? "E-mail ou senha não conferem." : "Não consegui entrar. Tente de novo."; return; } pede(); };
+  }
+  function deClaude(u) { try { const x = new URL(u); return x.protocol === "https:" && ["claude.ai", "claude.com"].includes(x.hostname); } catch { return false; } }
+  function vai(u) { deClaude(u) ? location.replace(u) : fim("Conexão bloqueada", "O endereço de volta não é do Claude."); }
+  async function pede() {
+    const { data: d, error } = await sb.auth.oauth.getAuthorizationDetails(id);
+    if (error) return fim("Este pedido venceu", "Volte ao Claude e toque em Conectar de novo.");
+    if (!d.authorization_id && d.redirect_url) return vai(d.redirect_url);
+    const volta = d.redirect_uri || d.redirect_url || "";
+    if (!deClaude(volta)) { await sb.auth.oauth.denyAuthorization(id, { skipBrowserRedirect: true }); return fim("Conexão bloqueada", "Este pedido não veio do Claude. Nada foi liberado."); }
+    const ul = el("ul"); ["Ver suas tarefas, agenda, hábitos, metas, livros e compras", "Criar, mudar, concluir e excluir itens quando você pedir"].forEach((x) => ul.append(el("li", x)));
+    const a = el("div", "", "a"), s1 = el("button", "Permitir", "go"), n = el("button", "Não permitir"), p = el("p", "Conta: "); p.append(el("b", d.user?.email || "")); a.append(s1, n);
+    tela(el("h1", "Permitir que o Claude use o Jornada?"), p, ul, el("p", "Só permita se foi você quem começou a conexão. A resposta volta para " + new URL(volta).hostname + "."), a);
+    const age = async (f) => { s1.disabled = n.disabled = true; const { data, error } = await sb.auth.oauth[f](id, { skipBrowserRedirect: true }); if (error) return fim("Não deu certo", "Volte ao Claude e tente conectar de novo."); vai(data.redirect_url); };
+    s1.onclick = () => age("approveAuthorization"); n.onclick = () => age("denyAuthorization");
+  }
+})();
+</script></body></html>
