@@ -1,7 +1,7 @@
 // Guarda as telas para abrir sem internet e recebe as notificações.
-const CACHE = "jornada-1797976000";
+const CACHE = "jornada-1797977000";
 const SHELL = ["./", "index.html", "adapter.js", "supabase.js", "config.js", "manifest.webmanifest", "icon-192.png"];
-self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
+self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) =>
   e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
@@ -13,7 +13,8 @@ self.addEventListener("fetch", (e) => {
     const c = await caches.open(CACHE), old = await c.match(e.request, { ignoreSearch: !font });
     if (font && old) return old;
     try {
-      const r = await fetch(e.request);
+      // Confere sempre com o servidor: o GitHub deixaria reusar a versão antiga por 10 minutos.
+      const r = await (font ? fetch(e.request) : fetch(u.href, { cache: "no-cache" }));
       if (r.ok) c.put(e.request, r.clone());
       return r;
     } catch (x) {

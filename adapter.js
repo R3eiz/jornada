@@ -4,7 +4,14 @@
   const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   if (navigator.serviceWorker) {
-    navigator.serviceWorker.register("sw.js").catch(console.error);
+    const had = !!navigator.serviceWorker.controller; let novo = false;
+    const troca = () => { if (novo && !document.querySelector("dialog[open]") && !document.activeElement?.matches?.("input,textarea,[contenteditable=true]")) { novo = false; location.reload(); } };
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => {
+      const ver = () => { if (!document.hidden) { r.update().catch(() => {}); troca(); } };
+      document.addEventListener("visibilitychange", ver); setInterval(ver, 60000);
+    }).catch(console.error);
+    // Versão nova instalada: recarrega sozinho, sem interromper quem está digitando.
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (had) { novo = true; troca(); } });
     navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.hash) location.hash = e.data.hash; });
   }
   let install = null;
