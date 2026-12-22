@@ -43,8 +43,15 @@
   }
   const ready = (async () => {
     if (!sb) return screen();
-    const s = (await sb.auth.getSession()).data.session;
-    uid = s?.user.id || get("jornada.uid");
+    uid = get("jornada.uid");
+    const sess = sb.auth.getSession().then((x) => x.data.session, () => null);
+    // Quem já entrou neste aparelho abre na hora; o acesso é conferido em seguida, sem travar a tela.
+    if (uid && (get("jornada.docs." + uid) || []).length) {
+      sess.then(async (s) => { if (!s && navigator.onLine) { const id = await screen(); put("jornada.uid", id); location.reload(); } });
+      return uid;
+    }
+    const s = await sess;
+    uid = s?.user.id || uid;
     if (!s && navigator.onLine) uid = await screen();
     else if (!uid) uid = await screen();
     put("jornada.uid", uid);
@@ -52,20 +59,41 @@
   })();
 
   /* ---- capas ---- */
-  const urls = new Map();
+  // Cada capa fica guardada no aparelho: só é baixada uma vez.
+  const COF = "jornada-capas", urls = new Map(), going = new Set(), kF = () => "jornada.capas.fila." + uid;
+  const cov = (id) => new URL("capa/" + id, location.href.split(/[?#]/)[0]).href, okId = (i) => i && /^[\w-]+$/.test(i);
+  const box_ = async () => { try { return await caches.open(COF); } catch { return null; } };
   window.blobUrl = (id) => urls.get(id) || "";
-  async function sign(ids) {
-    const need = [...new Set(ids)].filter((i) => i && /^[\w-]+$/.test(i) && !urls.has(i));
-    if (!need.length) return;
-    const { data } = await sb.storage.from("jornada-capas").createSignedUrls(need.map((i) => `${uid}/${i}.jpg`), 604800);
-    (data || []).forEach((x, i) => { if (x.signedUrl) urls.set(need[i], x.signedUrl); });
+  const shown = (id, blob) => { urls.set(id, URL.createObjectURL(blob)); document.querySelectorAll("img[data-cv]").forEach((i) => { if (i.dataset.cv === id) i.src = urls.get(id); }); };
+  const need = (ids) => [...new Set(ids)].filter((i) => okId(i) && !urls.has(i));
+  async function local(ids) { const L = need(ids); if (!L.length) return; const c = await box_(); if (c) await Promise.all(L.map(async (i) => { const r = await c.match(cov(i)); if (r) shown(i, await r.blob()); })); }
+  async function remote(ids) {
+    const L = need(ids).filter((i) => !going.has(i)); if (!L.length) return;
+    L.forEach((i) => going.add(i));
+    try {
+      const { data } = await sb.storage.from("jornada-capas").createSignedUrls(L.map((i) => `${uid}/${i}.jpg`), 3600), c = await box_();
+      await Promise.all((data || []).map(async (x, n) => { if (!x.signedUrl) return; const r = await fetch(x.signedUrl); if (!r.ok) return; const b = await r.blob(); await c?.put(cov(L[n]), new Response(b)).catch(() => {}); shown(L[n], b); }));
+    } catch (e) { console.warn(e); } finally { L.forEach((i) => going.delete(i)); }
+  }
+  // Envio em segundo plano: a capa aparece na hora e sobe quando houver internet.
+  let sending = false;
+  async function sendCovers() {
+    if (sending) return; sending = true;
+    try {
+      for (const id of get(kF()) || []) {
+        const r = await (await box_())?.match(cov(id)), b = r && (await r.blob());
+        if (b) { const { error } = await sb.storage.from("jornada-capas").upload(`${uid}/${id}.jpg`, b, { contentType: b.type || "image/jpeg", upsert: true }); if (error) throw error; }
+        put(kF(), (get(kF()) || []).filter((x) => x !== id));
+      }
+    } catch (e) { console.warn("capa na fila", e); } finally { sending = false; }
   }
   const assets = {
     async upload(blob) {
-      const id = crypto.randomUUID();
-      const { error } = await sb.storage.from("jornada-capas").upload(`${uid}/${id}.jpg`, blob, { contentType: blob.type || "image/jpeg" });
-      if (error) throw error;
-      await sign([id]);
+      const id = crypto.randomUUID(), c = await box_();
+      let kept = false; try { await c.put(cov(id), new Response(blob, { headers: { "Content-Type": blob.type || "image/jpeg" } })); kept = true; } catch {}
+      if (kept) { put(kF(), [...(get(kF()) || []), id]); sendCovers(); }
+      else { const { error } = await sb.storage.from("jornada-capas").upload(`${uid}/${id}.jpg`, blob, { contentType: blob.type || "image/jpeg" }); if (error) throw error; }
+      shown(id, blob);
       return { id };
     },
   };
@@ -75,9 +103,11 @@
   const kC = () => "jornada.docs." + uid, kB = () => "jornada.fila." + uid;
   const keep = () => { put(kC(), [...docs]); put(kB(), box); };
   async function emit() {
-    await sign([...docs.values()].map((d) => d.cover)).catch(() => {});
+    const cv = [...docs.values()].map((d) => d.cover);
+    await local(cv).catch(() => {});
     const L = [...docs];
     cb?.({ metadata: { fromCache: false }, docs: L.map(([id, v]) => ({ id, exists: true, data: () => v })) });
+    remote(cv);
   }
   async function load() {
     for (let round = 0; round < 4; round++) {
@@ -121,7 +151,7 @@
     await flush();
     if (box.length && navigator.onLine && !flushing) await flush();
   }
-  const refresh = async () => { if (!cb || !uid || document.hidden) return; try { await flush(); if (await load()) await emit(); } catch (e) { console.warn(e); } };
+  const refresh = async () => { if (!cb || !uid || document.hidden) return; try { sendCovers(); await flush(); if (await load()) await emit(); } catch (e) { console.warn(e); } };
   const last = (p) => p.split("/").pop();
   const db = {
     doc: (p) => ({ set: (v) => write(last(p), JSON.parse(JSON.stringify(v))), delete: () => write(last(p), null) }),
@@ -130,8 +160,9 @@
         cb = f;
         docs = new Map(get(kC()) || []); box = get(kB()) || [];
         const wait = () => new Promise((_, no) => setTimeout(() => no(Error("tempo")), docs.size ? 4000 : 15000));
-        const first = () => Promise.race([flush().then(load), wait()]).then(emit, (e) => { console.warn(e); if (docs.size) emit(); else setTimeout(first, 5000); }); // sem dados e sem rede: nunca mostra vazio como se fosse verdade
-        first();
+        const quick = docs.size ? emit() : null; // mostra já o que está no aparelho
+        const first = () => Promise.race([flush().then(load), wait()]).then((ch) => { if (ch || !quick) return emit(); }, (e) => { console.warn(e); if (!docs.size) setTimeout(first, 5000); }); // sem dados e sem rede: nunca mostra vazio como se fosse verdade
+        first(); sendCovers();
         document.addEventListener("visibilitychange", refresh); addEventListener("online", refresh); setInterval(refresh, 60000);
       },
     }),
@@ -167,7 +198,8 @@
       if (box.length) throw Error("Ainda há alterações para enviar. Conecte à internet antes de sair.");
       if (sup()) await app.off().catch(() => {});
       await sb.auth.signOut();
-      ["jornada.uid", kC(), kB()].forEach((k) => localStorage.removeItem(k));
+      await caches.delete(COF).catch(() => {});
+      ["jornada.uid", kC(), kB(), kF()].forEach((k) => localStorage.removeItem(k));
       location.reload();
     },
   };
