@@ -152,7 +152,17 @@
     await flush();
     if (box.length && navigator.onLine && !flushing) await flush();
   }
-  const refresh = async () => { if (!cb || !uid || document.hidden) return; try { sendCovers(); await flush(); if (await load()) await emit(); } catch (e) { console.warn(e); } };
+  // Agenda do par: o servidor só entrega o que é de agenda. Fica guardada para abrir na hora e sem internet.
+  const kP = () => "jornada.par." + uid;
+  async function pair() {
+    try {
+      const { data, error } = await sb.rpc("jornada_agenda_par"); if (error) return;
+      const novo = JSON.stringify(data ?? null); if (novo === JSON.stringify(get(kP()) ?? null)) return;
+      data ? put(kP(), data) : localStorage.removeItem(kP());
+      app.onpar?.(data ?? null);
+    } catch (e) { console.warn(e); }
+  }
+  const refresh = async () => { if (!cb || !uid || document.hidden) return; pair(); try { sendCovers(); await flush(); if (await load()) await emit(); } catch (e) { console.warn(e); } };
   const last = (p) => p.split("/").pop();
   const db = {
     doc: (p) => ({ set: (v) => write(last(p), JSON.parse(JSON.stringify(v))), delete: () => write(last(p), null) }),
@@ -163,6 +173,7 @@
         const wait = () => new Promise((_, no) => setTimeout(() => no(Error("tempo")), docs.size ? 4000 : 15000));
         const quick = docs.size ? emit() : null; // mostra já o que está no aparelho
         const first = () => Promise.race([flush().then(load), wait()]).then((ch) => { if (ch || !quick) return emit(); }, (e) => { console.warn(e); if (!docs.size) setTimeout(first, 5000); }); // sem dados e sem rede: nunca mostra vazio como se fosse verdade
+        app.onpar?.(get(kP())); pair();
         first(); sendCovers();
         document.addEventListener("visibilitychange", refresh); addEventListener("online", refresh); setInterval(refresh, 60000);
       },
@@ -174,7 +185,8 @@
   const sup = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const sub = async () => (await navigator.serviceWorker.ready).pushManager.getSubscription();
   const app = {
-    onchange: null,
+    onchange: null, onpar: null,
+    par: () => (uid ? get(kP()) : null),
     canInstall: () => !!install, ios, alone,
     async install() { const p = install; install = null; if (p) { p.prompt(); await p.userChoice.catch(() => {}); } app.onchange?.(); },
     async state() {
@@ -200,7 +212,7 @@
       if (sup()) await app.off().catch(() => {});
       await sb.auth.signOut();
       await caches.delete(COF).catch(() => {});
-      ["jornada.uid", kC(), kB(), kF()].forEach((k) => localStorage.removeItem(k));
+      ["jornada.uid", kC(), kB(), kF(), kP()].forEach((k) => localStorage.removeItem(k));
       location.reload();
     },
   };
