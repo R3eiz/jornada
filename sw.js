@@ -1,5 +1,5 @@
 // Guarda as telas para abrir sem internet e recebe as notificações.
-const CACHE = "jornada-1797973600";
+const CACHE = "jornada-1797974600";
 const SHELL = ["./", "index.html", "adapter.js", "supabase.js", "config.js", "manifest.webmanifest", "icon-192.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) =>
@@ -25,9 +25,10 @@ self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data.json(); } catch {}
   // O iPhone cancela a inscrição de quem recebe um aviso e não mostra: sempre mostra.
+  const quieto = d.silent === true;
   e.waitUntil(self.registration.showNotification(String(d.title || "Jornada").slice(0, 120), {
     body: String(d.body || "").slice(0, 300), tag: String(d.tag || "jornada"),
-    icon: "icon-192.png", badge: "badge.png", data: { hash: /^#[a-z]+$/.test(d.hash || "") ? d.hash : "" },
+    icon: "icon-192.png", badge: "badge.png", renotify: true, silent: quieto, requireInteraction: d.stay === true, ...(quieto ? {} : { vibrate: [120, 60, 120] }), data: { hash: /^#[a-z]+$/.test(d.hash || "") ? d.hash : "" },
   }));
 });
 self.addEventListener("notificationclick", (e) => {
