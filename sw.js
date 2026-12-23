@@ -1,6 +1,6 @@
 // Guarda as telas para abrir sem internet e recebe as notificações.
-const CACHE = "jornada-1798014000";
-const SHELL = ["./", "index.html", "adapter.js", "supabase.js", "config.js", "manifest.webmanifest", "icon-192.png"];
+const CACHE = "jornada-1798015000";
+const SHELL = ["./", "index.html", "adapter.js", "supabase.js", "config.js", "manifest.webmanifest", "icon-192.png", "mural-cortica.jpg", "mural-madeira.jpg", "mural-madeira-v.jpg", "letra-1.woff2", "letra-2.woff2", "letra-3.woff2", "letra-4.woff2", "letra-5.woff2"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) =>
   e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n !== CACHE && n !== "jornada-capas").map((n) => caches.delete(n)))).then(() => self.clients.claim())));
