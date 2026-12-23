@@ -104,7 +104,7 @@
   const kC = () => "jornada.docs." + uid, kB = () => "jornada.fila." + uid;
   const keep = () => { put(kC(), [...docs]); put(kB(), box); };
   async function emit() {
-    const cv = [...docs.values()].map((d) => d.cover);
+    const cv = [...docs.values()].flatMap((d) => [d.cover, ...(Array.isArray(d.imgs) ? d.imgs : [])]);
     await local(cv).catch(() => {});
     const L = [...docs];
     cb?.({ metadata: { fromCache: false }, docs: L.map(([id, v]) => ({ id, exists: true, data: () => v })) });
