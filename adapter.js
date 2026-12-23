@@ -127,26 +127,32 @@
       return !same;
     }
   }
+  let so1 = false, voo = 1; // voo: quantos itens do começo da fila estão sendo enviados agora
   const flush = () => (flushing ||= (async () => {
     await null; // sem isto, com a fila vazia, o fim rodaria antes de guardar a promessa e travaria os envios
     try {
       while (box.length) {
-        const b = box[0];
-        const r = b.data
+        const b = box[0], L = [];
+        while (L.length < 40 && box[L.length]?.data && !so1) L.push(box[L.length]);
+        voo = L.length || 1;
+        const r = L.length > 1
+          ? await sb.from(T).upsert(L.map((x) => ({ user_id: uid, id: x.id, data: x.data, updated_at: new Date().toISOString() })))
+          : b.data
           ? await sb.from(T).upsert({ user_id: uid, id: b.id, data: b.data, updated_at: new Date().toISOString() })
           : await sb.from(T).delete().eq("user_id", uid).eq("id", b.id);
         if (r.error) {
           if (!r.status || r.status >= 500 || r.status === 401) return; // sem internet ou fora do ar: fica na fila
+          if (L.length > 1) { so1 = true; continue; } // um item com problema não derruba os outros: vai um por um
           box.shift(); keep(); throw r.error;
         }
-        writes++; box.splice(box.indexOf(b), 1); keep();
+        writes++; const F_ = L.length > 1 ? L : [b]; box = box.filter((x) => !F_.includes(x)); keep();
       }
-    } finally { flushing = null; }
+    } finally { flushing = null; so1 = false; voo = 1; }
   })());
   async function write(id, data) {
     writes++;
     data ? docs.set(id, data) : docs.delete(id);
-    const i = box.findIndex((b, n) => b.id === id && !(n === 0 && flushing));
+    const i = box.findIndex((b, n) => b.id === id && !(n < voo && flushing));
     if (i >= 0) box.splice(i, 1);
     box.push({ id, data }); keep();
     await flush();
