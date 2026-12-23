@@ -162,7 +162,7 @@
       app.onpar?.(data ?? null);
     } catch (e) { console.warn(e); }
   }
-  const refresh = async () => { if (!cb || !uid || document.hidden) return; pair(); try { sendCovers(); await flush(); if (await load()) await emit(); } catch (e) { console.warn(e); } };
+  const refresh = async () => { if (!cb || !uid || document.hidden) return; pair(); finPuxa(); try { sendCovers(); await flush(); if (await load()) await emit(); } catch (e) { console.warn(e); } };
   const last = (p) => p.split("/").pop();
   const db = {
     doc: (p) => ({ set: (v) => write(last(p), JSON.parse(JSON.stringify(v))), delete: () => write(last(p), null) }),
@@ -174,10 +174,70 @@
         const quick = docs.size ? emit() : null; // mostra já o que está no aparelho
         const first = () => Promise.race([flush().then(load), wait()]).then((ch) => { if (ch || !quick) return emit(); }, (e) => { console.warn(e); if (!docs.size) setTimeout(first, 5000); }); // sem dados e sem rede: nunca mostra vazio como se fosse verdade
         app.onpar?.(get(kP())); pair();
-        first(); sendCovers();
+        first().finally(finPuxa); sendCovers();
         document.addEventListener("visibilitychange", refresh); addEventListener("online", refresh); setInterval(refresh, 60000);
       },
     }),
+  };
+
+  /* ---- saldo do FinCore: só leitura, só na conta do dono ---- */
+  // Mesma conta que o FinCore mostra em Contas bancárias: realizados até hoje, ajustes de saldo e pagamentos parciais de fatura.
+  function somaFin({ bancos, cartoes, lancamentos, ajustes, parciais }, hoje) {
+    const B = new Set(bancos.map((b) => b.id)), fora = new Set(cartoes.filter((c) => c.include_in_balance === false).map((c) => c.id)), ct = (v) => Math.round((+v || 0) * 100);
+    let t = 0;
+    for (const x of lancamentos) if (x.status === "realizado" && B.has(x.bank_id) && !fora.has(x.credit_card_id) && (x.paid_date || x.date) <= hoje)
+      t += x.kind === "receita" ? ct(x.amount) : -ct(+x.amount + ((+x.juros || 0) - (+x.discount || 0)));
+    for (const x of ajustes) if (B.has(x.bank_id) && x.date <= hoje) t += ct(x.amount);
+    for (const x of parciais) if (!fora.has(x.card_id)) {
+      if (B.has(x.bank_id) && x.paid_date <= hoje) t -= ct(x.amount);
+      if (x.settled_date && x.settled_date <= hoje && B.has(x.settled_bank)) t += ct(x.amount); // abatido quando a fatura foi quitada
+    }
+    return t / 100;
+  }
+  const F = C.fin, finMeu = () => !!F && uid === F.uid;
+  let finSb = null, finOn = get("jornada.finon") === 1, finErro = "", finIndo = null;
+  const finCli = () => (finSb ||= supabase.createClient(F.url, F.key, { auth: { storageKey: "jornada.fincore", persistSession: true, autoRefreshToken: true } }));
+  const finMuda = (on, erro = "") => { const m = on !== finOn || erro !== finErro; finOn = on; finErro = erro; on ? put("jornada.finon", 1) : localStorage.removeItem("jornada.finon"); if (m) fin.onchange?.(); };
+  async function finLe() {
+    const c = finCli(), todos = async (tab, col, filtro = (q) => q, some = false) => {
+      const L = [];
+      for (let i = 0; ; i += 1000) {
+        const { data, error } = await filtro(c.from(tab).select(col)).order("id").range(i, i + 999);
+        if (error) { if (some && ["42P01", "PGRST205"].includes(error.code)) return []; throw error; }
+        L.push(...data); if (data.length < 1000) return L;
+      }
+    };
+    const [bancos, cartoes, lancamentos, ajustes, parciais] = await Promise.all([
+      todos("banks", "id"), todos("credit_cards", "id,include_in_balance"),
+      todos("entries", "id,kind,status,amount,juros,discount,date,paid_date,bank_id,credit_card_id", (q) => q.eq("status", "realizado").not("bank_id", "is", null)),
+      todos("bank_balance_adjustments", "id,bank_id,amount,date"), todos("card_invoice_payments", "id,card_id,bank_id,amount,paid_date,settled_bank,settled_date", undefined, true),
+    ]);
+    return bancos.length ? somaFin({ bancos, cartoes, lancamentos, ajustes, parciais }, new Date().toLocaleDateString("en-CA")) : null;
+  }
+  const finPuxa = () => (finIndo ||= (async () => {
+    try {
+      if (!finMeu() || !finOn) return;
+      const { data, error } = await finCli().auth.getSession();
+      if (error) throw error;
+      if (!data.session) { if (navigator.onLine) finMuda(false); return; }
+      const total = await finLe(); if (!finOn) return;
+      if (total === null) return finMuda(true, "Não achei contas bancárias no FinCore.");
+      const v = docs.get("saldo");
+      // grava só quando muda, ou de hora em hora para manter a data em dia
+      if (!v || v.total !== total || Date.now() - v.em > 36e5) { const w = write("saldo", { kind: "saldo", id: "saldo", total, em: Date.now() }); await emit(); await w; }
+      finMuda(true);
+    } catch (e) { console.warn("fincore", e?.message); if (navigator.onLine) finMuda(finOn, "Não consegui atualizar o saldo agora. Vou tentar de novo sozinho."); }
+  })().finally(() => { finIndo = null; }));
+  const fin = {
+    onchange: null, site: F?.site || "", pode: finMeu, ligado: () => finOn, erro: () => finErro,
+    async entrar(email, password) {
+      const { error } = await finCli().auth.signInWithPassword({ email, password });
+      if (error) throw Error(error.status === 400 ? "E-mail ou senha do FinCore não conferem." : "Não consegui falar com o FinCore. Confira a internet.");
+      try { await finLe(); } catch { await finCli().auth.signOut({ scope: "local" }).catch(() => {}); throw Error("Entrei, mas não consegui ler as contas. Tente de novo."); }
+      finOn = true; put("jornada.finon", 1); finErro = ""; await finPuxa();
+    },
+    // sai só daqui: o próprio FinCore continua aberto nos outros lugares
+    async sair() { finOn = false; localStorage.removeItem("jornada.finon"); finErro = ""; await finCli().auth.signOut({ scope: "local" }).catch(() => {}); if (docs.has("saldo")) { const w = write("saldo", null); await emit(); await w; } },
   };
 
   /* ---- notificações ---- */
@@ -185,7 +245,7 @@
   const sup = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const sub = async () => (await navigator.serviceWorker.ready).pushManager.getSubscription();
   const app = {
-    onchange: null, onpar: null,
+    onchange: null, onpar: null, fin,
     par: () => (uid ? get(kP()) : null),
     canInstall: () => !!install, ios, alone,
     async install() { const p = install; install = null; if (p) { p.prompt(); await p.userChoice.catch(() => {}); } app.onchange?.(); },
@@ -210,6 +270,8 @@
       if (box.length) await flush().catch(() => {});
       if (box.length) throw Error("Ainda há alterações para enviar. Conecte à internet antes de sair.");
       if (sup()) await app.off().catch(() => {});
+      if (finOn) await finCli().auth.signOut({ scope: "local" }).catch(() => {});
+      localStorage.removeItem("jornada.finon");
       await sb.auth.signOut();
       await caches.delete(COF).catch(() => {});
       ["jornada.uid", kC(), kB(), kF(), kP()].forEach((k) => localStorage.removeItem(k));
