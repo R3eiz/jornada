@@ -221,6 +221,7 @@ input[type=color]{padding:5px;height:46px;cursor:pointer}input[type=color]::-web
 .gal header{display:block}.gal header p{line-height:1.3}.gal header h2+p{margin-top:-4px}.gde{width:100%}.gde p,.gde p.n{display:block;width:100%;text-align:center;margin-inline:auto;max-width:none}#cvbox #qft{color:#ffe3a1}#cvbox.quad,#cvbox.quad.gift{display:flex;flex-direction:column;gap:4px;align-items:stretch}#cvbox.quad .qfw{order:-1}#cvbox.quad>label{flex:none;text-align:center}#cvbox.quad>#cvimg,#cvbox.quad #cvl{display:none}#cvbox.quad>label #f-cover{position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0;overflow:hidden}
 @media(max-width:760px){.gpa{grid-template-columns:repeat(2,minmax(0,1fr));gap:38px 18px}.gpa.n1{grid-template-columns:minmax(0,250px)}.gpa .qd{--e:11px}.gpa.n1 .qd{--e:15px}.gpa .qpl{padding:6px 10px 7px}}
 @media(min-width:761px){.gal{margin-bottom:-130px;-webkit-mask:linear-gradient(180deg,#0000,#000 60px),linear-gradient(90deg,#0000,#000 9%,#000 91%,#0000);-webkit-mask-composite:source-in;mask:linear-gradient(180deg,#0000,#000 60px),linear-gradient(90deg,#0000,#000 9%,#000 91%,#0000);mask-composite:intersect}}
+.fo_{margin-top:16px;padding:14px 16px;border-radius:16px;background:#ffffff0d}.fo_ p{margin:0;font-weight:600}.fo_ .chips{margin-top:10px;align-items:center}.fo_ label{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--mute)}.fo_ input{width:auto;min-height:44px}.fo_ [aria-pressed=true]{outline:2px solid var(--p)}#lja[hidden],#ljd[hidden]{display:none!important}#toast button{white-space:nowrap;padding-inline:12px}#toast button[hidden]{display:none}
 /* painel */
 /* metas: ordem e conquista */
 .gnm .mc_{font-size:25px!important;letter-spacing:-.03em}.gfe{font-size:18px;font-weight:600;color:#5fe0a0;margin-bottom:12px}.gtm{display:flex;justify-content:space-between;font-size:13px;margin:8px 0 14px!important}.gct>.go[data-gfe]{margin-top:14px;padding-inline:28px}.gct .bar{height:8px}
@@ -406,6 +407,8 @@ dialog{top:calc(var(--vt,0px) + var(--vh,100dvh));left:0;right:auto;bottom:auto;
   <label class="pr_" data-for="goal" data-gt="livros"><span>Ligar à minha estante<small>Conta sozinha cada livro que você terminar</small></span><input type="checkbox" class="sw_" role="switch" id="f-link"></label>
   <label class="h" data-for="mission task">Esforço<select id="f-diff"></select></label>
   <label class="h" data-for="mission task goal wish">Área<select id="f-area"></select></label>
+  <label class="pr_" data-for="task" id="lja"><span>Já fiz esta tarefa<small>Entra como concluída no dia em que você fez</small></span><input type="checkbox" class="sw_" role="switch" id="f-ja"></label>
+  <label class="h" data-for="task" id="ljd">Fiz em<input id="f-jd" type="date"></label>
   <label class="h" data-for="task">Dia na agenda<input id="f-date" type="date"></label>
   <label class="h" data-for="task mission"><span id="tml">Começa às</span><input id="f-time" type="text" inputmode="numeric" data-nf="hora" placeholder="00:00" maxlength="5" autocomplete="off"></label>
   <label class="h" data-for="task mission"><span>Termina às</span><input id="f-end" type="text" inputmode="numeric" data-nf="hora" placeholder="00:00" maxlength="5" autocomplete="off"></label>
@@ -556,15 +559,18 @@ function habit(id,d){
   if(h?.auto)return toast('Este hábito marca sozinho pelas páginas que você leu.');
   const N=m.days.length,n=wkN(m,d)+1;act(()=>put(d,it=>{h?delete it[id]:it[id]={...item(m),n:hD(m,d)}}),h?'':n===N?`${m.title}: meta da semana batida, +${20+10*N} XP de bônus`:N<7&&n<N?`${m.title}: ${n} de ${N} nesta semana`:`${m.title}: concluído${d===day()?'':' em '+br(d)}`,()=>habit(id,d));
 }
-function move(id,c,before){
+const qdo=d=>d===day()?'hoje':d===plus(day(),-1)?'ontem':'em '+br(d);
+/* ---- concluir em outro dia: XP, moedas e sequência entram no dia em que a tarefa foi feita ---- */
+function feitaEm(id,d){const t=S.get(id);if(!t||!d||d>day()||t.done===d)return;if(!t.done)return move(id,'done',undefined,d);const de=t.done;act(()=>{const x=structuredClone(getDay(de).items?.[id]||item(t));put(de,q=>{delete q[id]});put(d,q=>q[id]=x);save(id,{...S.get(id),done:d})},`Concluída ${qdo(d)}`,()=>feitaEm(id,de))}
+function move(id,c,before,em){
   const t=S.get(id);if(!t)return;const was=t.done?'done':t.col||'todo',n={...t,col:c};
   const L=inCol(c).filter(x=>x.id!==id),i=before?L.findIndex(x=>x.id===before):-1,o=x=>x.ord??x.at;
   if(L.length&&(before||was!==c))n.ord=i<0?o(L.at(-1))+1e3:i?(o(L[i])+o(L[i-1]))/2:o(L[0])-1e3;
   act(()=>{
-    if(c==='done'&&!t.done){n.done=day();n.claimed='';put(n.done,it=>it[id]=item(t))}
+    if(c==='done'&&!t.done){n.done=em||day();n.claimed='';put(n.done,it=>it[id]=item(t))}
     else if(c!=='done'&&t.done){put(t.done,it=>{delete it[id]});n.done=''}
     save(id,n);
-  },c==='done'&&was!=='done'?(t.loot?'Prêmio liberado: '+t.loot:`Tarefa concluída: +${DIFF[t.diff][2]} moedas`):'',()=>move(id,was));
+  },c==='done'&&was!=='done'?(t.loot?'Prêmio liberado: '+t.loot:`Tarefa concluída${n.done&&n.done!==day()?' '+qdo(n.done):''}: +${DIFF[t.diff][2]} moedas`):'',()=>move(id,was));if(c==='done'&&was!=='done'&&!em)toast.on?.(id);
 }
 const inCol=c=>srF(list('task')).filter(t=>(t.done?'done':t.col==='done'?'todo':t.col||'todo')===c).sort((a,b)=>c==='done'?(a.done<b.done?1:a.done>b.done?-1:b.at-a.at):(a.ord??a.at)-(b.ord??b.at));
 function read(id,to){
@@ -580,7 +586,7 @@ function read(id,to){
 function buy(id){const r=S.get(id);if(!r||totals().coins<r.price)return;const d=day(),b=uid('b'),v=structuredClone(getDay(d));(v.buys||=[]).push({id:b,t:r.title,p:r.price});save('d-'+d,v);render();beep([880,1175],.08);toast('Comprado: '+r.title,()=>unbuy(d,b))}
 function unbuy(d,b){const v=structuredClone(getDay(d));v.buys=v.buys.filter(x=>x.id!==b);save('d-'+d,v);render()}
 function add(kind,o){const id=uid(kind[0]);save(id,{kind,id,at:Date.now(),...o});render()}
-function toast(t,fn){clearTimeout(tt);undoFn=fn;$('toast').firstChild.textContent=t.length>90?t.slice(0,88)+'…':t;$('toast').lastChild.hidden=!fn;$('toast').hidden=false;tt=setTimeout(()=>$('toast').hidden=true,5000)}
+function toast(t,fn){clearTimeout(tt);toast.off?.();undoFn=fn;$('toast').firstChild.textContent=t.length>90?t.slice(0,88)+'…':t;$('toast').lastChild.hidden=!fn;$('toast').hidden=false;tt=setTimeout(()=>$('toast').hidden=true,5000)}
 
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,fine=matchMedia('(hover:hover) and (pointer:fine)').matches,OUT='cubic-bezier(.23,1,.32,1)';
 const LV=(d,n)=>n?`${n} ${d}`:'';
@@ -1248,7 +1254,7 @@ function openForm(kind,id,v){if(!id&&pv==='par'&&(kind==='task'||kind==='mission
   $('tl').textContent=kind==='book'?'Título':'Nome';document.querySelectorAll('[data-for]').forEach(e=>e.hidden=!e.dataset.for.split(' ').includes(kind));
   $('lpage').hidden=kind!=='book'||!!id;$('cvbox').hidden=!['book','goal','wish','exer'].includes(kind)||!assets;
   const df={grupo:'Peito',start:day(),prio:'1',valor:kind==='wish'&&x.price?brl(x.price):'',obs:x.note||'',rem:'m',remd:+(x.start||day()).slice(8),type:'money',target:'',unit:'',have:'',made:x.at?iso(new Date(x.at)):day(),diff:1,area:'Pessoal',price:50,page:'',total:'',tom:kind==='book'&&id?cloth(x):CLOTH[Math.floor(Math.random()*7)]};F.forEach(k=>$('f-'+k).value=k==='subs'&&Array.isArray(x.subs)?x.subs.map(s=>s.t).join('\n'):k==='tags'&&Array.isArray(x.tags)?x.tags.join(', '):x[k]??df[k]??'');sug();
-  $('f-total').required=kind==='book';$('f-price').required=kind==='reward';$('f-goal').value=x.goal||'';$('f-treino').checked=kind==='mission'&&!!(x.title||x.treino)&&trHab({title:'',...x});$('sbl').textContent=kind==='task'?'Subtarefas (uma por linha)':'Etapas (uma por linha)';FI=kind==='task'?[...(x.imgs??S.get(id)?.imgs??[])]:[];$('fie').textContent='';fiGr();if(kind==='task')srPoe(x);$('f-obs').placeholder=kind==='task'?'Ex.: falar com quem, número do contrato':kind==='exer'?'Ex.: banco na altura 4':'Ex.: tamanho, cor, modelo';
+  $('f-total').required=kind==='book';$('f-price').required=kind==='reward';$('f-goal').value=x.goal||'';$('f-treino').checked=kind==='mission'&&!!(x.title||x.treino)&&trHab({title:'',...x});$('sbl').textContent=kind==='task'?'Subtarefas (uma por linha)':'Etapas (uma por linha)';FI=kind==='task'?[...(x.imgs??S.get(id)?.imgs??[])]:[];$('fie').textContent='';fiGr();if(kind==='task'){srPoe(x);$('f-ja').checked=!!x.ja;$('f-jd').value=x.jd||''}fjLe();$('f-obs').placeholder=kind==='task'?'Ex.: falar com quem, número do contrato':kind==='exer'?'Ex.: banco na altura 4':'Ex.: tamanho, cor, modelo';
   WK.forEach((_,i)=>$('w'+i).checked=(Array.isArray(x.days)?x.days:[0,1,2,3,4,5,6]).includes(i));$('su'+(x.cor||0)).checked=true;if(kind==='mission'){if(!id&&!x.time&&(!v||v.dur)){$('f-time').value='07:00';$('f-end').value=hm(420+(x.dur||60))}else $('f-end').value=x.time&&x.dur?hm((mins(x.time)+x.dur)%1440):''}WK.forEach((_,i)=>{const a=x.times?.[i]||'',u=x.durs?.[i]||x.dur;$('ht'+i).value=a;$('he'+i).value=a&&u?hm((mins(a)+u)%1440):''});gform(x);$('hdif').open=!!Object.keys(x.times||{}).length;if(kind==='mission'){const a=$('f-time').parentNode;$('lfreq').before(a,$('f-end').parentNode);$('lfreq').after($('lalert'));$('fwk').after($('hdif'))}else{$('lsubs').before($('lalert'));$('lalert').previousElementSibling?.before($('f-time').parentNode,$('f-end').parentNode)}nfAll($('form'));hsum();arc_();
   wNovo=kind==='wish'&&!!(x.wdt||x.done);$('f-wdt').value=wNovo?x.wdt||x.done:'';$('f-wdt').max=day();$('f-wdt').required=wNovo;$('lwdt').hidden=!wNovo;$('lprio').hidden=kind!=='wish'||wNovo;if(kind==='wish')$('wvl').textContent=wNovo?'Quanto paguei':'Valor';$('f-area').closest('label').hidden=!['mission','task','goal','wish'].includes(kind)||wNovo;if(wNovo){$('dt').textContent=id?'Editar conquista':'Nova conquista';if(id&&x.valor===undefined)$('f-valor').value=x.paid?brl(x.paid):''}cover=x.cover||'';$('f-cover').value='';$('cvmsg').textContent=kind==='wish'?'':'Escolha um arquivo ou cole uma imagem aqui (Ctrl+V).';showCover();
   $('del').hidden=!id||kind==='profile';if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0;if(fine||!id)$('f-title').focus({preventScroll:true});else $('dt').focus();
@@ -1303,10 +1309,11 @@ $('form').onsubmit=e=>{
     task:()=>({title,diff:+v.diff,area:v.area,date:v.date||(v.time&&!v.due?day():''),time:v.time,end:v.time&&v.end>v.time?v.end:'',due:v.due,alert:v.alert,made:v.made||day(),note:v.obs.trim(),imgs:[...FI],tags:cut(v.tags),loot:v.loot.trim(),subs:v.subs.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({t,d:!!old?.subs?.find(s=>s.t===t)?.d}))}),
     book:()=>({title,author:v.author.trim(),total,cover:v.cover,mini:v.cover?minis.get(v.cover)||(old?.cover===v.cover?old.mini:'')||'':'',tom:v.tom,...(old?{page:Math.min(old.page||0,old.fin?total:Math.max(0,total-1)),...(old.fin?{page:total}:{})}:{page:pg,fin:pg===total?day():''})})
   }[kind]();
-  if(kind==='task'&&srSalva(id,old,o))return;
+  const ja=kind==='task'&&!id&&$('f-ja').checked&&$('f-jd').value;if(ja&&ja>day()){$('f-jd').reportValidity();return}
+  if(!ja&&kind==='task'&&srSalva(id,old,o))return;
   $('dlg').close();
   if(kind==='exer'&&!id){const n=uid('e');save(n,{kind,id:n,at:Date.now(),...o});if(tab==='treino')trAdd(n);else render();return}
-  if(kind==='profile'){save('perfil',o);render()}else if(kind==='goal'){const n=id||uid('g');act(()=>{save(n,{...(old||{}),kind:'goal',id:n,at:old?.at||Date.now(),...o});gSync()});if(!id){gi=Math.max(0,goals().findIndex(g=>g.id===n));gx=gi;prev['g'+n]=0;lastHtml='';render()}}else if(id){if(S.has(id))save(id,{...S.get(id),...o});render()}else if(kind==='wish'&&wNovo){const n=uid('w');save(n,{kind:'wish',id:n,at:Date.now(),...o});wVe='feito';wAno=o.done.slice(0,4);cqN=n;render()}else add(kind,kind==='task'?{done:'',col:'todo',...o}:o);
+  if(kind==='profile'){save('perfil',o);render()}else if(kind==='goal'){const n=id||uid('g');act(()=>{save(n,{...(old||{}),kind:'goal',id:n,at:old?.at||Date.now(),...o});gSync()});if(!id){gi=Math.max(0,goals().findIndex(g=>g.id===n));gx=gi;prev['g'+n]=0;lastHtml='';render()}}else if(id){if(S.has(id))save(id,{...S.get(id),...o});render()}else if(kind==='wish'&&wNovo){const n=uid('w');save(n,{kind:'wish',id:n,at:Date.now(),...o});wVe='feito';wAno=o.done.slice(0,4);cqN=n;render()}else if(ja){const n=uid('t');save(n,{kind,id:n,at:Date.now(),done:'',col:'todo',...o,made:o.made>ja?ja:o.made});move(n,'done',undefined,ja)}else add(kind,kind==='task'?{done:'',col:'todo',...o}:o);
 };
 $('cancel').onclick=()=>$('dlg').close();$('dlg').onclose=()=>edit=null;
 $('del').onclick=()=>{const id=edit.id,x=S.get(id);if(x?.serie&&S.has(x.serie)){srPerg(x,'Excluir',toda=>{$('dlg').close();srFaz(x.serie,id,toda?'Série excluída: '+x.title:'Excluída só a de '+br(x.date||x.sd),()=>srApaga(id,toda))});return}$('dlg').close();if(!x)return;save(id,null);render();toast('Excluído: '+x.title,()=>{save(id,x);render()})};
@@ -1431,7 +1438,7 @@ async function tSobe(f){const im=await createImageBitmap(f),s=Math.min(1,2000/Ma
 const TMAX=12;async function tSobeTodas(files,tem){const L=[...files].filter(f=>f.type.startsWith('image/')||!f.type).slice(0,Math.max(0,TMAX-tem)),ok=[];let er=L.length<files.length?`Cada tarefa guarda até ${TMAX} imagens. PDF e outros arquivos ainda não entram.`:'';for(const f of L)try{ok.push(await tSobe(f))}catch(e){console.error(e);er='Não consegui usar uma das imagens. Tente JPG ou PNG.'}return[ok,er]}
 let TQ='',TN=false,TV='';
 const tMuda=(id,f)=>{obG();const t=structuredClone(S.get(id));if(!t)return;f(t);save(id,t);render();if(TQ===id&&$('wsh').open)tDes()};
-function tVer(id){obG();if(!S.has(id))return;TQ=id;TN=false;tDes('');}
+function tVer(id){obG();if(!S.has(id))return;TQ=id;TN=false;FO=false;tDes('');}
 const tAlt=e=>{if(e?.offsetParent||e?.isConnected){e.style.height='auto';e.style.height=Math.min(320,Math.max(64,e.scrollHeight+2))+'px'}};
 /* a observação guarda sozinha: ao parar de digitar, sair do campo ou fechar */
 let obT=0,obI='',obV='';const obG=()=>{clearTimeout(obT);if(!obI)return;const id=obI,v=obV.trim();obI='';const t=S.get(id);if(t&&(t.note||'')!==v){save(id,{...t,note:v});render()}};
@@ -1442,10 +1449,19 @@ function tDes(msg){obG();const t=S.get(TQ),D=$('wsh');if(!t){D.close();return}co
   <h3>Subtarefas${B.length?` <span class="mute n">${B.filter(s=>s.d).length} de ${B.length}</span>`:''}</h3>${B.length?`<ul class="tsb">${B.map((s,i)=>`<li class="${s.d?'dn':''}" style="--g:var(--p)">${ckb(s.d,`type="button" data-tqs="${i}"`,'tq'+i,'Concluir '+esc(s.t))}<span>${esc(s.t)}</span><button type="button" class="trd" data-tqx="${i}" aria-label="Tirar ${esc(s.t)}">${ic('x')}</button></li>`).join('')}</ul>`:''}<form class="tad" data-tqf="1"><input id="tqs" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Nova subtarefa" aria-label="Nova subtarefa"><button aria-label="Adicionar subtarefa">${ic('plus')}</button></form>
   <h3>Imagens${I.length?` <span class="mute n">${I.length}</span>`:''}</h3><div class="tig">${I.map((m,i)=>`<button type="button" data-tqi="${i}" aria-label="Abrir imagem ${i+1}">${tIm(m)}</button>`).join('')}${assets&&I.length<TMAX?`<label class="tim">${ic('plus')}<span>Adicionar</span><input type="file" id="tqm" accept="image/*" multiple></label>`:''}</div><p class="mute" id="tqe" role="status">${esc(msg||'')}</p>
   <h3>Continuação</h3>${P?lk(P,'Veio de'):''}${F.map(x=>lk(x,'Continua em')).join('')}${TN?`<form class="tcn" data-tqk="1"><label>O que fazer depois<input id="tqnm" maxlength="140" autocomplete="off" required value="${esc(t.title)}"></label><div><label>Dia<input id="tqd" type="date" min="${day()}" required></label><label>Hora (opcional)<input id="tqh" type="text" inputmode="numeric" data-nf="hora" placeholder="00:00" maxlength="5" autocomplete="off"></label></div><div class="wac"><button class="go">Criar tarefa</button><button type="button" data-tqn="0">Cancelar</button></div></form>`:`${P||F.length?'':'<p class="mute">Esta tarefa gera outra mais para a frente? Crie a próxima e as duas ficam ligadas.</p>'}<button type="button" class="tnx" data-tqn="1">Criar próxima tarefa</button>`}
-  <div class="wac"><button type="button" class="${t.done?'':'go'}" data-tqc="1">${t.done?'Reabrir':`Concluir, +${DIFF[t.diff][1]} XP`}</button><button type="button" data-tqe="1">Editar</button></div></div>`;
+  <div class="wac"><button type="button" class="${t.done?'':'go'}" data-tqc="1">${t.done?'Reabrir':`Concluir, +${DIFF[t.diff][1]} XP`}</button><button type="button" data-tqe="1">Editar</button></div>${foBox(t)}</div>`;
   tAlt($('tqo_'));if(ns)$('tqs').value=ns;if(TN&&nn!==undefined){$('tqnm').value=nn;$('tqd').value=nd;$('tqh').value=nh}
   if(!D.open){D.showModal();tAlt($('tqo_'));D.scrollTop=0;D.querySelector('[data-wx]').focus({preventScroll:true})}else D.scrollTop=y}
 $('wsh').addEventListener('close',()=>{obG();if(!$('wsh').open)TQ=''});
+/* na tarefa aberta: "Fiz em outro dia" */
+let FO=false;const foBox=t=>FO?`<div class="fo_"><p>${t.done?'Em que dia você fez?':'Quando você fez?'}</p><div class="chips">${[[1,'Ontem'],[2,'Anteontem']].map(([n,x])=>`<button type="button" data-fod="${plus(day(),-n)}" aria-pressed="${t.done===plus(day(),-n)}">${x}</button>`).join('')}<label>Outro dia<input type="date" id="fod" max="${day()}" value="${esc(t.done||'')}"></label></div></div>`:`<button type="button" class="tnx" data-fo="1">${t.done?'Mudar o dia em que fiz':'Já fiz em outro dia'}</button>`;
+const foVai=d=>{const id=TQ;if(!d||d>day())return;FO=false;feitaEm(id,d);if(TQ===id)tDes()};
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-fo],[data-fod]');if(!b)return;if(b.dataset.fo){FO=true;tDes();$('fod').scrollIntoView({block:'center',behavior:calm?'auto':'smooth'})}else foVai(b.dataset.fod)});
+document.addEventListener('focusout',e=>{if(e.target.id==='fod'&&$('fod')&&e.target.value&&e.target.value!==(S.get(TQ)?.done||''))foVai(e.target.value)});
+/* logo depois de concluir, o aviso oferece "Foi ontem" */
+const toOn=document.createElement('button');toOn.type='button';toOn.textContent='Foi ontem';toOn.hidden=true;$('toast').insertBefore(toOn,$('toast').lastChild);let toId='';toast.off=()=>{toOn.hidden=true};toast.on=id=>{toId=id;toOn.hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,7000)};toOn.onclick=()=>{$('toast').hidden=true;feitaEm(toId,plus(day(),-1));if(TQ===toId&&$('wsh').open)tDes()};
+/* no formulário de tarefa nova: "Já fiz" */
+const fjLe=()=>{const v=edit?.kind==='task'&&!edit.id,on_=v&&$('f-ja').checked;$('lja').hidden=!v;$('ljd').hidden=!on_;$('f-jd').max=day();$('f-jd').required=on_;if(on_&&!$('f-jd').value)$('f-jd').value=plus(day(),-1);if(on_&&$('f-rep').value){$('f-rep').value='';srFm()}if(v)$('lrep').hidden=on_};$('f-ja').onchange=fjLe;
 /* imagem em tela cheia: toque amplia, para ler o print */
 const IV=document.createElement('dialog');IV.id='ivw';IV.setAttribute('aria-label','Imagem da tarefa');document.body.append(IV);let IX=0;
 function ivDes(){const t=S.get(TV),I=t?tImgs(t):[];if(!I.length){IV.close();return}IX=(IX+I.length)%I.length;IV.innerHTML=`<div class="ivb"><button type="button" data-ivx="1" aria-label="Fechar">${ic('x')}</button><span class="n">${IX+1} de ${I.length}</span><button type="button" class="tex" data-ivd="1">Excluir</button></div><div class="ivi"><button type="button" data-ivz="1" aria-label="Ampliar ou reduzir">${tIm(I[IX],'Imagem '+(IX+1))}</button></div>${I.length>1?`<div class="ivn"><button type="button" data-ivg="-1" aria-label="Anterior">${ic('l')}</button><button type="button" data-ivg="1" aria-label="Próxima">${ic('r')}</button></div>`:''}`;if(!IV.open)IV.showModal()}
